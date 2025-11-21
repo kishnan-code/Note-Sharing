@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>All Notes - Notes Sharing</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <h1><a href="index.html" style="display: flex; align-items: center; text-decoration: none; color: inherit;">
+                    <img src="images/logo.jpg" alt="Logo"> Notes Sharing
+                </a></h1>
+            <ul id="nav-links"></ul>
+        </div>
+    </nav>
+
+    <div class="container">
+        <h2 style="margin-bottom: 20px;">Available Notes</h2>
+
+        <div class="filters">
+            <input type="text" id="search-input" placeholder="Search by title or subject...">
+
+            <input type="text" id="filter-year" placeholder=" Year ">
+
+            <select id="filter-month">
+                <option value="">Month</option>
+                <option value="0">January</option>
+                <option value="1">February</option>
+                <option value="2">March</option>
+                <option value="3">April</option>
+                <option value="4">May</option>
+                <option value="5">June</option>
+                <option value="6">July</option>
+                <option value="7">August</option>
+                <option value="8">September</option>
+                <option value="9">October</option>
+                <option value="10">November</option>
+                <option value="11">December</option>
+            </select>
+
+            <select id="filter-day">
+                <option value="">Day</option>
+            </select>
+
+            <button onclick="applyFilters()" class="btn">Filter</button>
+            <button onclick="resetFilters()" class="btn" style="background: #7f8c8d;">Reset</button>
+        </div>
+
+        <div id="notes-list" class="notes-grid">
+            <!-- Notes will be loaded here -->
+            <p>Loading notes...</p>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        let allNotes = [];
+
+        async function loadNotes() {
+            try {
+                const res = await fetch(`${API_URL}/notes`);
+                if (!res) return;
+
+                allNotes = await res.json();
+                populateFilters();
+                renderNotes(allNotes);
+            } catch (err) {
+                console.error(err);
+                document.getElementById('notes-list').innerHTML = '<p>Error loading notes.</p>';
+            }
+        }
+
+        function populateFilters() {
+            const daySelect = document.getElementById('filter-day');
+
+            // Clear existing options except first
+            daySelect.innerHTML = '<option value="">Day</option>';
+
+            for (let i = 1; i <= 31; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = i;
+                daySelect.appendChild(option);
+            }
+        }
+
+        function applyFilters() {
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            const year = document.getElementById('filter-year').value;
+            const month = document.getElementById('filter-month').value;
+            const day = document.getElementById('filter-day').value;
+
+            const filtered = allNotes.filter(note => {
+                const noteDate = new Date(note.uploadDate);
+                const matchesSearch = (note.title.toLowerCase().includes(searchTerm) ||
+                    (note.subject && note.subject.toLowerCase().includes(searchTerm)));
+
+                const matchesYear = year === '' || noteDate.getFullYear().toString() === year;
+                const matchesMonth = month === '' || noteDate.getMonth().toString() === month;
+                const matchesDay = day === '' || noteDate.getDate().toString() === day;
+
+                return matchesSearch && matchesYear && matchesMonth && matchesDay;
+            });
+
+            renderNotes(filtered);
+        }
+
+        function resetFilters() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('filter-year').value = '';
+            document.getElementById('filter-month').value = '';
+            document.getElementById('filter-day').value = '';
+            renderNotes(allNotes);
+        }
+
+        function renderNotes(notes) {
+            const notesList = document.getElementById('notes-list');
+
+            if (notes.length === 0) {
+                notesList.innerHTML = '<p>No notes found.</p>';
+                return;
+            }
+
+            // Get current user ID safely
+            let currentUserId = null;
+            try {
+                currentUserId = parseJwt(getToken()).user.id;
+            } catch (e) { }
+
+            notesList.innerHTML = notes.map(note => {
+                const isUploader = currentUserId && note.uploadedBy && note.uploadedBy._id === currentUserId;
+
+                // Check if image
+                const isImage = note.filePath.match(/\.(jpeg|jpg|gif|png)$/i);
+                const displayPath = note.filePath.replace(/\\/g, '/');
+
+                const mediaContent = isImage
+                    ? `<div style="height: 150px; overflow: hidden; margin-bottom: 10px; border-radius: 4px; display: flex; align-items: center; justify-content: center; background: #f0f0f0;">
+                         <img src="${displayPath}" alt="${note.title}" style="width: 100%; height: 100%; object-fit: cover;">
+                       </div>`
+                    : `<div class="file-icon">📄</div>`;
+
+                return `
+        <div class="note-card">
+          <div>
+            ${mediaContent}
+            <h3>${note.title}</h3>
+            <p style="font-weight: bold; color: var(--primary-color); margin-bottom: 5px;">${note.subject || 'General'} <span style="font-size: 0.8em; background: #eee; padding: 2px 6px; border-radius: 4px; color: #333;">${note.type || 'Notes'}</span></p>
+            <p>${note.description || 'No description'}</p>
+          </div>
+          <div>
+            <div class="note-meta">
+              Upload By : <strong>${note.uploadedBy ? note.uploadedBy.name : 'Unknown'}</strong><br>
+              Date: ${new Date(note.uploadDate).toLocaleDateString()}
+            </div>
+            <button onclick="downloadNote('${note._id}')" class="btn btn-block">Download</button>
+            ${isUploader ? `<button onclick="deleteNote('${note._id}')" class="btn btn-block" style="background-color: #e74c3c; margin-top: 10px;">Delete</button>` : ''}
+          </div>
+        </div>
+      `}).join('');
+        }
+
+        async function downloadNote(id) {
+            try {
+                const res = await fetch(`${API_URL}/notes/${id}/download`);
+                if (res && res.ok) {
+                    const blob = await res.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'download';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                } else {
+                    showAlert('Download failed');
+                }
+            } catch (err) {
+                showAlert('Error downloading file');
+            }
+        }
+
+        async function deleteNote(id) {
+            if (!confirm('Are you sure you want to delete this note?')) return;
+
+            try {
+                const res = await authFetch(`${API_URL}/notes/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (res && res.ok) {
+                    showAlert('Note deleted successfully', 'success');
+                    // Remove from local array and re-render to avoid full reload
+                    allNotes = allNotes.filter(n => n._id !== id);
+                    applyFilters();
+                } else {
+                    const data = res ? await res.json() : { msg: 'Network or Auth error' };
+                    showAlert(data.msg || 'Delete failed');
+                }
+            } catch (err) {
+                showAlert('Error deleting note');
+            }
+        }
+
+        function parseJwt(token) {
+            if (!token) return null;
+            var base64Url = token.split('.')[1];
+            var base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+            var jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function (c) {
+                return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+            }).join(''));
+
+            return JSON.parse(jsonPayload);
+        }
+
+        loadNotes();
+    </script>
+</body>
+
+</html>

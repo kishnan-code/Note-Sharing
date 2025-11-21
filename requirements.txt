@@ -1,0 +1,9 @@
+bcryptjs
+cors
+dotenv
+express
+jsonwebtoken
+mongoose
+multer
+nodemailer
+nodemon

@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  app:
+    # Replace 'yourusername' with your Docker Hub username
+    image: yourusername/student-teacher-notes:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      # Ensure these match your production environment
+      - MONGO_URI=${MONGO_URI}
+      - JWT_SECRET=${JWT_SECRET}
+    volumes:
+      # Persist uploads
+      - ./uploads:/usr/src/app/uploads
+    restart: always
